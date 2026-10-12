@@ -58,7 +58,7 @@ kept here because commit messages cite them like any other.
 | `CFIT-F1` | medium | fixed, tick 188 | Tick 186 lengthened an option label and took the page 55 pixels wider than a phone |
 | `CGIF-F1` | medium | open | The picture at the top runs 8.76 seconds with a 1.62 second freeze in it |
 | `CGRP-F1` | medium | fixed, tick 182 | serve.mjs kills a process group the spawn never creates, so cleanup off Windows leaves the server running |
-| `CHEAD-F1` | medium | open | A forwarded link unfurls into a bare URL: no og tags anywhere in the head |
+| `CHEAD-F1` | medium | fixed, tick 229 | A forwarded link unfurls into a bare URL: no og tags anywhere in the head |
 | `CLANG-F1` | medium | fixed, tick 177 | The Greek column is six hundred characters of Greek declared as English |
 | `CNET-F1` | medium | fixed, tick 190 | index.html says the page tokenises text in your browser, and nothing holds it |
 | `CNOT-F1` | medium | open | The bundle ships gpt-tokenizer and its licence travels with nothing |
