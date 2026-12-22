@@ -49,6 +49,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 import { CODECS } from './rates.mjs'
+import { boundariesOf } from '../src/lib/boundaries.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const passage = JSON.parse(readFileSync(resolve(root, 'src/generated/passage.json'), 'utf8'))
@@ -60,14 +61,17 @@ const fail = (what, detail) => {
   if (detail) console.error(`      ${detail}`)
 }
 
-/** The offsets the page cuts at, computed here rather than read off the page. */
-const cutsFor = (text, budget, id) => {
-  const tk = CODECS[id]
-  const ids = tk.encode(text)
-  const out = []
-  for (let i = budget; i < ids.length; i += budget) out.push(tk.decode(ids.slice(0, i)).length)
-  return out
-}
+/**
+ * The offsets the page cuts at, from the page's own function.
+ *
+ * This was the third copy of those four lines in this repository and the last
+ * one found, after the page's and `check:boundaries`'s, both fixed earlier the
+ * same day in the commit that did not touch this file. `CBND-F1` is the bug all
+ * three carried; the thing worth recording here is that fixing two of three and
+ * pushing is the same mistake as not looking, and a grep over the whole
+ * workspace is what found it, not a reading of this project.
+ */
+const cutsFor = (text, budget, id) => boundariesOf(text, budget, CODECS[id]).cuts
 
 const LETTER = /\p{L}/u
 const OPENING = { id: 'o200k', budget: 512 }

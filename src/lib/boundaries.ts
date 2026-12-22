@@ -16,13 +16,21 @@ import type { Encoder } from './tokenizers'
  *     for (let i = budget; i < ids.length; i += budget)
  *       cuts.push(enc.decode(ids.slice(0, i)).length)
  *
- * `gpt-tokenizer`'s `decode` keeps state between calls. A BPE token is a run of
+ * `gpt-tokenizer` 4.0.0 shares a single `TextDecoder` across every call and
+ * feeds it `{ stream: true }` without ever flushing it. A BPE token is a run of
  * bytes, not a character, so a prefix of the ids can end in the middle of a
- * two-byte Greek letter; the decoder holds those bytes back for the call it
- * expects next, the way a streaming decoder should. Decoding prefixes of the
- * same text one after another is not that stream, so the held-back bytes arrive
- * at the front of the next prefix and everything after them sits one character
- * late. Measured on the committed Greek passage with cl100k at tick 246, counting the
+ * two-byte Greek letter; those bytes stay inside the decoder and arrive at the
+ * front of whatever is decoded next, anywhere on the page. Everything after
+ * them sits one character late.
+ *
+ * `tokenlab/src/lib/segment.ts` has that paragraph in its header, written on
+ * 2026-09-25, the day this project was published. It assembles bytes itself
+ * with a decoder it owns, because an earlier version of it grew a run of ids
+ * and decoded after every token, and the first line of the Odyssey came back
+ * with characters in it that nobody had typed. The same four lines were written
+ * here on the same day and nothing carried the lesson across: the two projects
+ * share a workspace, a house shape and an author, and neither shares a
+ * tokenizer wrapper. Measured on the committed Greek passage with cl100k at tick 246, counting the
  * offsets that were not the length of any prefix of the text:
  *
  *     budget 128   10 of 83 cuts
