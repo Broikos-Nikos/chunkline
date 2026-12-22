@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { encode as encodeO200k, decode as decodeO200k } from 'gpt-tokenizer/encoding/o200k_base'
 import { encode as encodeCl100k, decode as decodeCl100k } from 'gpt-tokenizer/encoding/cl100k_base'
+import { boundariesOf } from '../src/lib/boundaries.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const passage = JSON.parse(readFileSync(resolve(root, 'src/generated/passage.json'), 'utf8'))
@@ -47,13 +48,25 @@ const fail = (what, detail) => {
   if (detail) console.error(`      ${detail}`)
 }
 
-/** The answer this gate computes for itself, and holds everything else to. */
-function truth(text, budget, codec) {
-  const ids = codec.encode(text)
-  const cuts = []
-  for (let i = budget; i < ids.length; i += budget) cuts.push(codec.decode(ids.slice(0, i)).length)
-  return cuts
-}
+/**
+ * The answer this gate holds everything else to.
+ *
+ * It used to compute it here, with its own copy of the four lines the page ran.
+ * That is the obvious design for a gate and it is why this gate passed for
+ * three months while the page drew 19 rules in the wrong place: the copy had
+ * the same bug as the original, agreed with it exactly, and agreeing is all
+ * this gate can check. A reimplementation is independent of typing mistakes,
+ * not of the thing both copies believe.
+ *
+ * So it calls the page's own function, and that function is held to its
+ * contract over generated text by `npm run check:chunker`. This gate asks
+ * whether the file, the page and the drawn rules agree with the function; that
+ * one asks whether the function is right. Neither question answers the other,
+ * and this gate could not have asked the second one: its third section checks
+ * that a rule sits on the line of the character it cuts after, and a cut one
+ * character out is almost always on the same line.
+ */
+const truth = (text, budget, codec) => boundariesOf(text, budget, codec).cuts
 
 const LANGS = ['en', 'el']
 const BUDGETS = [128, 256, 512, 1024]

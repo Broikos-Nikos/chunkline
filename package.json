@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "card": "node tools/card.mjs",
     "typecheck": "tsc --noEmit",
-    "check": "npm run check:source && npm run check:licence && npm run check:corpus && npm run check:encodings && npm run check:claims",
+    "check": "npm run check:source && npm run check:licence && npm run check:chunker && npm run check:corpus && npm run check:encodings && npm run check:claims",
     "check:source": "node tools/check-source.mjs",
     "check:boundaries": "node tools/check-boundaries.mjs",
     "verify": "node tools/verify.mjs",
@@ -25,7 +25,8 @@
     "check:ready": "node tools/check-ready.mjs",
     "capture": "node tools/capture.mjs",
     "check:capture": "node tools/check-capture.mjs",
-    "check:licence": "node tools/check-licence.mjs"
+    "check:licence": "node tools/check-licence.mjs",
+    "check:chunker": "node tools/check-chunker.mjs"
   },
   "dependencies": {
     "gpt-tokenizer": "4.0.0"

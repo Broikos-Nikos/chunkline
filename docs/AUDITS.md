@@ -76,3 +76,24 @@ kept here because commit messages cite them like any other.
 | `CTAP-F1` | low | open | Controls shorter than 24 pixels at a phone width |
 | `CENC-F2` | low | fixed, tick 186 | check-encodings read its own comment as the claim it was asserting about |
 | `CFF-F1` | low | fixed, tick 226 | npm run capture resolves ffmpeg off PATH and asks for it only after the browser has launched |
+
+## Borrowed method, 2026-12-22: the first property test on this repository
+
+Every gate here checks the one committed passage. That is the right gate for what the page claims, and it is one point in an input domain, so nothing here could say anything about text the passage does not contain. Trail of Bits' `property-based-testing` skill was downloaded to a temporary folder, audited clean, read and applied without being installed; `npm run check:chunker` is what came out of it. It found a live bug on the first run.
+
+| id | severity | status | what |
+|---|---|---|---|
+| `CBND-F1` | **high** | fixed, tick 246 | `boundariesOf` decoded a growing prefix of the token ids once per cut, and `gpt-tokenizer`'s `decode` keeps state between calls: a prefix that ends inside a two-byte letter leaves those bytes held back, and they arrive at the front of the next call. Every cut after the first split letter sat one character late. On the shipped passage with cl100k and Greek, 19 of the 292 rules the page can draw were not at any boundary of the text: 10 of 83 at budget 128, 6 of 41 at 256, 2 of 20 at 512, 1 of 10 at 1024. English never showed it and o200k never showed it, because both usually spend whole tokens on whole characters; cl100k spends about one token per Greek letter, which is the half of the page the argument rests on. Fixed by decoding one token at a time in a single pass, which is the stream the decoder is built for. `decode(256)` on that passage is 285 characters alone and 286 straight after `decode(128)`, so this was never a rounding question. |
+| `CBND-F2` | **medium** | fixed, tick 246 | `check:boundaries` computed the answer it holds everything else to with its own copy of those four lines. The copy had the same bug, agreed with the page exactly, and agreeing is all that gate can check. It calls the page's function now and `check:chunker` holds the function to its contract. A reimplementation is independent of typing mistakes, not of the thing both copies believe. |
+| `CBND-F3` | low | open | `check:boundaries` checks that a rule sits on the line of the character it cuts after. A cut one character out is almost always on the same line, so that section could not have failed on `CBND-F1` and cannot fail on anything smaller than a line. Left open: the useful version measures the rule against the character, and the drawn rule spans the column, so the x coordinate carries no information. |
+| `CBND-F4` | low | fixed, tick 246 | The old offsets could land between the two halves of a surrogate pair, so a `Range` drawn there split an emoji. 186 failures across 120 generated cases once the properties were written. |
+
+### Two properties of mine were wrong before the code was
+
+Worth recording, because both were wrong in the same direction and the generator caught both.
+
+The first demanded strictly increasing offsets at every budget and failed at a budget of 1: a token holding the first byte of a letter emits no text, so the cut after it and the cut after the letter's last token land on the same character. The second said a repeat needed a whole budget of silent tokens, allowed budget 1 and held the rest, and budget 2 failed: a three-byte character split across three tokens is silent twice running, so the run of silent tokens is bounded by the longest character and not by the budget.
+
+A property written loose enough to pass asserts nothing, so the strong version did not disappear: the general contract is non-decreasing and inside the text, and at the four budgets the page actually offers, strictly increasing from 1 up. 128 silent tokens in a row cannot happen in any text.
+
+One count of mine was wrong too. The fix first reported how many cuts fall inside a character, counted as tokens that decode to nothing, which gives 1, 1, 0 and 0 at the four budgets and agrees with nothing else measured here. It was a guess at a signal rather than a measurement, and it is gone rather than shipped next to figures that were measured.

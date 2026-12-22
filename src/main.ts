@@ -1,6 +1,7 @@
 import './style.css'
 import passageData from './generated/passage.json'
 import corpusData from './generated/corpus.json'
+import { boundariesOf } from './lib/boundaries'
 import { TOKENIZERS, type TokenizerId, encoderFor, load } from './lib/tokenizers'
 
 /**
@@ -104,35 +105,29 @@ function fetchedOn(iso: string): string {
   return month === undefined ? iso : `${d} ${month} ${y}`
 }
 
-function boundariesOf(text: string, budget: number, id: TokenizerId): { cuts: number[]; tokens: number } {
-  const enc = encoderFor(id)
-  const ids = enc.encode(text)
-  const cuts: number[] = []
-  for (let i = budget; i < ids.length; i += budget) {
-    cuts.push(enc.decode(ids.slice(0, i)).length)
-  }
-  /*
-   * The token count comes back with the cuts because it is the same encode.
-   *
-   * CME2-F5. The line above each column used to print `corpus.json`'s rate,
-   * which is pooled over four article pairs, 256,155 characters of English and
-   * 221,703 of Greek. What is in the column is one passage of about 11,900
-   * characters, and it has its own rate. Measured at tick 185:
-   *
-   *     printed above the column      the column's own text
-   *   o200k  en  4.76                 4.643
-   *   o200k  el  2.64                 2.609
-   *   cl100k en  4.62                 4.580
-   *   cl100k el  1.13                 1.112
-   *
-   * A reader who divides the characters they can see by the tokens the page
-   * says they cost gets a different number from the one over their head. So
-   * the column prints its own, from this encode rather than from a file, and
-   * the pooled figures stay in the standfirst and the footer, where the corpus
-   * is named.
-   */
-  return { cuts, tokens: ids.length }
-}
+/*
+ * The boundaries come from `lib/boundaries.ts` so a test can call them with
+ * text nobody chose. What the page does with them is still here.
+ *
+ * The token count comes back with the cuts because it is the same encode.
+ *
+ * CME2-F5. The line above each column used to print `corpus.json`'s rate,
+ * which is pooled over four article pairs, 256,155 characters of English and
+ * 221,703 of Greek. What is in the column is one passage of about 11,900
+ * characters, and it has its own rate. Measured at tick 185:
+ *
+ *     printed above the column      the column's own text
+ *   o200k  en  4.76                 4.643
+ *   o200k  el  2.64                 2.609
+ *   cl100k en  4.62                 4.580
+ *   cl100k el  1.13                 1.112
+ *
+ * A reader who divides the characters they can see by the tokens the page
+ * says they cost gets a different number from the one over their head. So
+ * the column prints its own, from this encode rather than from a file, and
+ * the pooled figures stay in the standfirst and the footer, where the corpus
+ * is named.
+ */
 
 /**
  * Draw a rule across a column at a character offset.
@@ -230,7 +225,7 @@ function render(): void {
   const counts: Record<Lang, number> = { en: 0, el: 0 }
   const own: Record<Lang, number> = { en: 0, el: 0 }
   for (const lang of LANGS) {
-    const { cuts, tokens } = boundariesOf(passages[lang], budget, id)
+    const { cuts, tokens } = boundariesOf(passages[lang], budget, encoderFor(id))
     counts[lang] = cuts.length
     own[lang] = passages[lang].length / tokens
     draw(lang, cuts)
