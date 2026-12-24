@@ -137,6 +137,15 @@ main {
 .control input[type='range'] {
   width: min(22rem, 60vw);
   accent-color: var(--flame);
+  /*
+   * BH-3. A press anywhere on the track moves the thumb, so the box is the
+   * target, and measured at 390px it was 22px against the 24px of WCAG 2.5.8
+   * AA. Taller here than the 16px of evalkit and semcache because `list` draws
+   * tick marks and the user agent makes room for them, which is two pixels of
+   * the four that were missing. On the input, not on the thumb, so nothing
+   * about the control's appearance changes.
+   */
+  height: 24px;
 }
 
 .control__value {
