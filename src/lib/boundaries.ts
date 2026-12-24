@@ -50,11 +50,35 @@ import type { Encoder } from './tokenizers'
  *
  * ## What it does now
  *
- * One pass, one token at a time, accumulating the text as it goes. That is the
- * stream the decoder is built for: the bytes it holds back are completed by the
- * next token, the accumulated string is always the text decoded so far, and the
+ * One pass, one token at a time, accumulating the text as it goes, over bytes
+ * and through a decoder this function makes for itself. That is the stream a
+ * decoder is built for: the bytes it holds back are completed by the next
+ * token, the accumulated string is always the text decoded so far, and the
  * length of it at a budget multiple is a real character offset. Token by token
  * the whole passage decodes back to itself exactly.
+ *
+ * ## The second half of the same bug, found by the auditor on 2026-12-24
+ *
+ * The first fix kept `enc.decode([id])`, which is still the library's shared
+ * decoder. Inside this function that is harmless, because the loop starts at
+ * the first token and ends on the last, so the decoder is flushed by the time
+ * it returns and every run of it agrees with every other. That is exactly why
+ * the determinism property could not see what was left: it compares this
+ * function with itself.
+ *
+ * What it could not see is a partial decode from anywhere else on the page
+ * landing before the first token of this one. Measured by the auditor: one
+ * `decode` of a single id belonging to a split letter, called before
+ * `boundariesOf`, moves **278 of 292 cuts**. Nothing on the page does that
+ * today, so this was latent rather than live, and a latent dependence on what
+ * the rest of the page happened to decode first is not a thing to leave in a
+ * function that draws rules on text.
+ *
+ * `enc.tokenBytes(id)` is the fix: the bytes of one token, assembled by a
+ * `TextDecoder` created in this call and dropped when it returns. Nothing
+ * outside can leave bytes in it and it leaves none anywhere else, so the class
+ * of bug is gone rather than quiet. `tokenlab` has worked this way since
+ * 2026-09-25.
  *
  * A cut can still land between the bytes of one character, and then the offset
  * is after that character's last whole one, because a rule is drawn at a
@@ -85,12 +109,17 @@ export function boundariesOf(
 ): { cuts: number[]; tokens: number } {
   const ids = enc.encode(text)
   const cuts: number[] = []
+
+  /* A decoder this call owns, made here and dropped at the end of it. The
+     library's holds bytes back between calls and belongs to the library. */
+  const decoder = new TextDecoder('utf-8')
   let decoded = ''
 
   for (const [n, id] of ids.entries()) {
-    decoded += enc.decode([id])
+    decoded += decoder.decode(enc.tokenBytes(id), { stream: true })
     if ((n + 1) % budget === 0 && n + 1 < ids.length) cuts.push(decoded.length)
   }
+  decoder.decode()
 
   return { cuts, tokens: ids.length }
 }

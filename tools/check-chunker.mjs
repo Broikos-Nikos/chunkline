@@ -99,20 +99,67 @@ const ALPHABETS = {
 }
 const NAMES = Object.keys(ALPHABETS)
 
-/** Text of a mixed script, built from the alphabets that break tokenizers. */
+/**
+ * Text of a mixed script, built from the alphabets that break tokenizers.
+ *
+ * Never sliced. The first version ended `out.slice(0, chars)`, which counts
+ * UTF-16 units and so cut emoji in half: the auditor found 22 of 120 cases
+ * carrying a lone surrogate on 2026-12-24. That is the same mistake tokenlab's
+ * generator made on 22 December, found there by 50 of 200 cases failing on
+ * `r50k_base`, and it was still open here. A lone surrogate is not text any
+ * tokenizer will ever be given, so a failure it produces is the generator's and
+ * costs exactly as much as a missed bug.
+ *
+ * So the length is a budget rather than a cut: whole characters go in until the
+ * budget is reached, and the last one is allowed to overshoot it by its own
+ * length. `noLoneSurrogate` below holds that, because a generator nobody checks
+ * is the thing under test.
+ */
 const textFor = (rnd, chars) => {
   /* Each run of 1 to 40 characters comes from one alphabet, so scripts mix at run boundaries. */
-  let out = ''
-  while (out.length < chars) {
+  const pieces = []
+  let length = 0
+  while (length < chars) {
     const alphabet = ALPHABETS[NAMES[Math.floor(rnd() * NAMES.length)]]
     const run = 1 + Math.floor(rnd() * 40)
-    for (let i = 0; i < run; i++) out += alphabet[Math.floor(rnd() * alphabet.length)]
+    for (let i = 0; i < run && length < chars; i++) {
+      const piece = alphabet[Math.floor(rnd() * alphabet.length)]
+      pieces.push(piece)
+      length += piece.length
+    }
   }
-  return out.slice(0, chars)
+  return pieces.join('')
+}
+
+/** A high surrogate with no low one after it, or a low one with no high before. */
+const loneSurrogateAt = (s) => {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const next = s.charCodeAt(i + 1)
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return i
+      i++
+    } else if (c >= 0xdc00 && c <= 0xdfff) return i
+  }
+  return -1
+}
+
+const utf8 = new TextEncoder()
+
+/**
+ * How many bytes the character starting with this lead byte is written in, or 0
+ * if it is not a lead byte at all.
+ */
+const announced = (byte) => {
+  if (byte < 0x80) return 1
+  if (byte >= 0xc2 && byte <= 0xdf) return 2
+  if (byte >= 0xe0 && byte <= 0xef) return 3
+  if (byte >= 0xf0 && byte <= 0xf4) return 4
+  return 0
 }
 
 const fails = []
-const seen = { cases: 0, cuts: 0, chars: 0, empty: 0 }
+const seen = { cases: 0, cuts: 0, chars: 0, empty: 0, poisoned: 0 }
 
 for (const id of IDS) await load(id)
 
@@ -127,8 +174,86 @@ for (const id of IDS) {
     seen.cases++
     seen.chars += text.length
 
+    /*
+     * The generator first, because a generated lone surrogate is a failure
+     * nobody can act on. See textFor: this is the property that holds it.
+     */
+    const lone = loneSurrogateAt(text)
+    if (lone !== -1) {
+      fails.push(`${at}: the generator produced a lone surrogate at ${lone}, so this case tests the generator and not the chunker`)
+      continue
+    }
+
     const { cuts, tokens } = boundariesOf(text, budget, enc)
     seen.cuts += cuts.length
+
+    /*
+     * prefix: each offset is where the tokens before it actually end.
+     *
+     * The header has claimed this since the file was written and no property
+     * held it. `partition` concatenates the pieces, which comes out as the text
+     * for any offsets at all, and `count` pins how many cuts there are, not
+     * where. So cutting a token early or late passed everything here and only
+     * the committed o200k file could catch it, which the auditor said on
+     * 2026-12-24 and demonstrated.
+     *
+     * Asked over bytes, which is a different calculation from the one under
+     * test rather than a second copy of it: the UTF-8 of the text up to the
+     * cut must be exactly the bytes of the tokens before the cut, give or take
+     * the bytes of one character the cut landed inside. Those leftover bytes
+     * must be an incomplete character, fewer than its lead byte announces, or
+     * a whole character is sitting on the wrong side of the rule.
+     */
+    for (const [n, offset] of cuts.entries()) {
+      const upTo = (n + 1) * budget
+      const tokenBytes = []
+      for (const id of enc.encode(text).slice(0, upTo)) for (const byte of enc.tokenBytes(id)) tokenBytes.push(byte)
+      const textBytes = utf8.encode(text.slice(0, offset))
+      let same = textBytes.length <= tokenBytes.length
+      if (same) for (let i = 0; i < textBytes.length; i++) if (textBytes[i] !== tokenBytes[i]) { same = false; break }
+      if (!same) {
+        fails.push(`${at}: cut ${n + 1} at ${offset} is not where the first ${upTo} tokens end`)
+        break
+      }
+      const over = tokenBytes.slice(textBytes.length)
+      if (over.length > 0 && over.length >= announced(over[0])) {
+        fails.push(
+          `${at}: cut ${n + 1} at ${offset} leaves ${over.length} whole bytes of the first ${upTo} tokens after it, ` +
+            `which is a character on the wrong side of the rule`,
+        )
+        break
+      }
+    }
+
+    /*
+     * contamination: a partial decode anywhere else must not move a cut.
+     *
+     * The call in between below is `boundariesOf`, which starts at the first
+     * token and ends on the last, so the library's shared decoder is flushed
+     * by the time it returns. That is why the determinism property passed with
+     * the shared decoder still in the path, and the auditor measured what it
+     * could not see: one `decode` of a single id belonging to a split
+     * character, before the call, moved 278 of 292 cuts.
+     *
+     * So this poisons the shared decoder on purpose, with exactly that, and
+     * requires the answer not to move.
+     */
+    const split = enc.encode(text).find((id) => {
+      const bytes = enc.tokenBytes(id)
+      return bytes.length > 0 && announced(bytes[0]) > bytes.length
+    })
+    if (split !== undefined) {
+      enc.decode([split])
+      const poisoned = boundariesOf(text, budget, enc).cuts
+      if (poisoned.join(',') !== cuts.join(',')) {
+        const n = poisoned.findIndex((c, i) => c !== cuts[i])
+        fails.push(
+          `${at}: after one partial decode elsewhere, cut ${n + 1} moved from ${cuts[n]} to ${poisoned[n]}. ` +
+            `The answer depends on what the rest of the page decoded first`,
+        )
+      }
+      seen.poisoned++
+    }
 
     /*
      * determinism: the same text and budget, after the encoder has been asked
@@ -251,5 +376,6 @@ if (fails.length) {
   console.error(`\n${fails.length} of ${seen.cases} generated cases broke the chunker's contract.`)
   process.exit(1)
 }
-console.log(`  ok      ${seen.cases} generated texts, ${seen.chars.toLocaleString('en-US')} characters, ${seen.cuts} cuts: every cut a real boundary, in order, and the pieces are the text`)
-console.log('chunker: the six properties hold on generated text, not only on the committed passage')
+console.log(`  ok      ${seen.cases} generated texts, ${seen.chars.toLocaleString('en-US')} characters, ${seen.cuts} cuts: every cut is where its tokens end, in order, and the pieces are the text`)
+console.log(`  ok      ${seen.poisoned} of them had a token holding part of a character, and a partial decode before the call moved no cut`)
+console.log('chunker: the properties hold on generated text, not only on the committed passage')

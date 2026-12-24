@@ -5,7 +5,7 @@ Commit messages cite identifiers like `B6`. This is what they refer to.
 Two audit passes and the workspace sweeps. The passes were run by a separate
 agent against one assigned perspective, with no write access to the project.
 
-**35 findings, 22 closed, 13 open**, across the 2 perspectives that produced them.
+**40 findings, 27 closed, 13 open**, across the 2 perspectives that produced them.
 
 Held to the workspace queue this project is built from by
 `tools/check-audit-status.mjs`, which fails if a row here says anything the
@@ -87,7 +87,7 @@ Every gate here checks the one committed passage. That is the right gate for wha
 | `CBND-F2` | **medium** | fixed, tick 246 | `check:boundaries` computed the answer it holds everything else to with its own copy of those four lines. The copy had the same bug, agreed with the page exactly, and agreeing is all that gate can check. It calls the page's function now and `check:chunker` holds the function to its contract. A reimplementation is independent of typing mistakes, not of the thing both copies believe. |
 | `CBND-F3` | low | open | `check:boundaries` checks that a rule sits on the line of the character it cuts after. A cut one character out is almost always on the same line, so that section could not have failed on `CBND-F1` and cannot fail on anything smaller than a line. Left open: the useful version measures the rule against the character, and the drawn rule spans the column, so the x coordinate carries no information. |
 | `CBND-F5` | **medium** | fixed, tick 246 | A third copy of the same four lines in `check:cuts`, found by a grep over the whole workspace after the commit fixing the other two had been pushed. Fixing two of three and pushing is the same mistake as not looking. All three now call one function. |
-| `CBND-F6` | note | closed | The mechanism was already written down in `tokenlab/src/lib/segment.ts`, on 2026-09-25, the day this project was published: `gpt-tokenizer` 4.0.0 shares one `TextDecoder` across every call and feeds it `{ stream: true }` without flushing. That project hit it, named it, and assembles bytes itself with a decoder it owns. This one wrote the same loop the same day. Two projects in one workspace with one author, and no shared tokenizer wrapper between them. |
+| `CBND-F6` | note | fixed, tick 246 | The mechanism was already written down in `tokenlab/src/lib/segment.ts`, on 2026-09-25, the day this project was published: `gpt-tokenizer` 4.0.0 shares one `TextDecoder` across every call and feeds it `{ stream: true }` without flushing. That project hit it, named it, and assembles bytes itself with a decoder it owns. This one wrote the same loop the same day. Two projects in one workspace with one author, and no shared tokenizer wrapper between them. |
 | `CBND-F4` | low | fixed, tick 246 | The old offsets could land between the two halves of a surrogate pair, so a `Range` drawn there split an emoji. 186 failures across 120 generated cases once the properties were written. |
 
 ### Two properties of mine were wrong before the code was
@@ -99,3 +99,28 @@ The first demanded strictly increasing offsets at every budget and failed at a b
 A property written loose enough to pass asserts nothing, so the strong version did not disappear: the general contract is non-decreasing and inside the text, and at the four budgets the page actually offers, strictly increasing from 1 up. 128 silent tokens in a row cannot happen in any text.
 
 One count of mine was wrong too. The fix first reported how many cuts fall inside a character, counted as tokens that decode to nothing, which gives 1, 1, 0 and 0 at the four budgets and agrees with nothing else measured here. It was a guess at a signal rather than a measurement, and it is gone rather than shipped next to figures that were measured.
+
+## Auditor, 2026-12-24: what the first fix left behind
+
+The auditor read `3cb6367` against its own byte oracle, reproduced `CBND-F1`
+exactly, 19 of 292 at 10, 6, 2 and 1 across the four budgets, confirmed HEAD at
+0 of 292 and 0 of 42,155 generated cuts, and then found that the fix had kept
+the thing that caused it.
+
+| id | severity | status | what |
+|---|---|---|---|
+| `CBND-F7` | **high** | fixed, tick 247 | The fix for `CBND-F1` still called `enc.decode([id])`, which is the library's shared decoder. Inside `boundariesOf` that is harmless: the loop starts at the first token and ends on the last, so the decoder is flushed by the time it returns and every run agrees with every other. That is exactly why the determinism property could not see it, because it compares the function with itself. One `decode` of a single id belonging to a split character, called before `boundariesOf`, moves **278 of 292 cuts**: measured by the auditor, reproduced here. Nothing on the page does that today, so this was latent rather than live. Fixed by `enc.tokenBytes(id)` and a `TextDecoder` the call owns, which is what `tokenlab` has done since 2026-09-25. Proven by putting `enc.decode([id])` back: the new contamination property fires on the first case. |
+| `CBND-F8` | **medium** | fixed, tick 247 | `check:chunker` listed a `prefix` property, "every offset is the length of a real prefix of the text", and nothing held it. `partition` concatenates the pieces, which comes out as the text for any offsets at all, and `count` pins how many cuts there are rather than where they fall, so cutting one token early passed every property and only the committed o200k file could catch it. Held now over bytes, which is a different calculation and not a second copy of the one under test: the UTF-8 of the text up to a cut must be exactly the bytes of the tokens before it, and the leftover must be fewer bytes than its own lead byte announces. Proven by shifting the cut one token early: it fires on the first case. |
+| `CBND-F9` | **medium** | fixed, tick 247 | The generator ended `out.slice(0, chars)`, which counts UTF-16 units and so cut emoji in half: 22 of 120 cases carried a lone surrogate. The same mistake `tokenlab`'s generator made two days earlier, found there by 50 of 200 cases failing, and still open here, which is the second time one project's lesson did not cross the workspace. Whole characters go in until a budget is reached now, with no slice at the end, and a property holds the generator itself: a lone surrogate in generated text fails the case rather than testing the chunker with text no tokenizer will be given. |
+| `CBND-F11` | **medium** | fixed, tick 247 | A fourth place with the same dependence, found here rather than by the auditor: `tools/rates.mjs` sliced token ids and decoded each slice, so every published boundary rate rested on the library's decoder being flushed when it started. Its own comment said the chunks reconstitute the text exactly, which was true and true only because of that. Decoding each slice independently instead was measured first and is the wrong answer: 60 replacement characters on Greek under cl100k and the join no longer equals the text. One decoder, owned and streamed across the boundaries, is identical to what was published, 0 of 384, 109, 165 and 106 chunks differing across both vocabularies and both languages, so no figure moved and `check:corpus` recomputes every rate green. |
+| `CBND-F10` | low | fixed, tick 247 | Two comments described code that had changed under them. `src/main.ts` kept the doc comment for `boundariesOf` after the function moved out on 22 December, attached to nothing and arguing for decoding whole prefixes, which is what the bug was. `tools/capture-state.mjs` said `ruleCount` was literally that loop, which it was when both were four lines and is not now. |
+
+The three the auditor left open here are `C3`, closed above as `CBND-F9`, and
+the two wordings, closed as `CBND-F8` and `CBND-F10`.
+
+**What this one is worth writing down.** `CBND-F1` was found by a property test
+and the property that found it was determinism. Determinism passed on the fix,
+because the fix made the function self consistent while leaving it dependent on
+state it does not own. A property that compares a function with itself cannot
+see a dependence on the world: it needs the world moved on purpose, which is
+what the contamination property now does.

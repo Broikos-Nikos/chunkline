@@ -41,11 +41,16 @@ export const CAPTURE_BUDGET = 128
 /**
  * How many rules the page draws for this text at this budget.
  *
- * Literally the loop from `truth()` in check-boundaries.mjs and from
- * `boundariesOf()` in the page, counting instead of collecting offsets. Written
- * out rather than reduced to arithmetic on purpose: the closed form is off by
- * one at every exact multiple of the budget, and a gate that is cleverer than
- * the thing it guards is a gate that disagrees with it on one input a year.
+ * How many, not where: this counts the budget multiples inside the token
+ * stream and never decodes anything, so it needs the encoder and nothing else.
+ * It used to say it was literally `boundariesOf`'s loop, and it was when both
+ * were four lines; `boundariesOf` now assembles bytes through a decoder it owns
+ * and this does not, so the sentence was describing a resemblance that had
+ * gone. The count is the part they still share.
+ *
+ * Written out rather than reduced to arithmetic on purpose: the closed form is
+ * off by one at every exact multiple of the budget, and a gate that is cleverer
+ * than the thing it guards is a gate that disagrees with it on one input a year.
  */
 function ruleCount(encode, text, budget) {
   const ids = encode(text)

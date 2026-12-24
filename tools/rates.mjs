@@ -6,12 +6,67 @@
  * copy of the formula is checking that two files agree about a bug.
  */
 
-import { encode as encodeO200k, decode as decodeO200k } from 'gpt-tokenizer/encoding/o200k_base'
-import { encode as encodeCl100k, decode as decodeCl100k } from 'gpt-tokenizer/encoding/cl100k_base'
+import * as o200k from 'gpt-tokenizer/encoding/o200k_base'
+import * as cl100k from 'gpt-tokenizer/encoding/cl100k_base'
+
+const utf8 = new TextEncoder()
+
+/*
+ * The bytes of one token, which is the only thing here that asks the library
+ * for anything but ids.
+ *
+ * `decode` runs through one `TextDecoder` the library shares across every call
+ * and never flushes. That is what CBND-F1 was, and on 2026-12-24 the auditor
+ * showed the first fix had kept the shared decoder: a single partial `decode`
+ * from anywhere else, before this code runs, shifts what it sees. Nothing does
+ * that today, so this was latent in both places, and a function that draws
+ * rules on text should not depend on what the page decoded first.
+ */
+const bytesFrom = (mod) => (id) => {
+  const core = mod.default?.bytePairEncodingCoreProcessor
+  if (typeof core?.tryDecodeToken !== 'function') {
+    throw new Error('gpt-tokenizer no longer exposes per token bytes; decode() cannot substitute for it')
+  }
+  const raw = core.tryDecodeToken(id)
+  if (raw === undefined) return new Uint8Array()
+  return typeof raw === 'string' ? utf8.encode(raw) : raw
+}
 
 export const CODECS = {
-  o200k: { encode: encodeO200k, decode: decodeO200k },
-  cl100k: { encode: encodeCl100k, decode: decodeCl100k },
+  o200k: { encode: (t) => o200k.encode(t), decode: (ids) => o200k.decode(ids), tokenBytes: bytesFrom(o200k) },
+  cl100k: { encode: (t) => cl100k.encode(t), decode: (ids) => cl100k.decode(ids), tokenBytes: bytesFrom(cl100k) },
+}
+
+/**
+ * The chunks a fixed size chunker produces, as text.
+ *
+ * One decoder, made here and flushed here, streamed across the boundaries. A
+ * character whose bytes straddle a boundary is completed at the start of the
+ * next chunk, which is what the library's shared decoder also does and is the
+ * behaviour the rates were measured with: proved identical on the committed
+ * corpus, 0 of 384, 109, 165 and 106 chunks differing across both vocabularies
+ * and both languages, with the joined chunks equal to the source text and no
+ * replacement character in them.
+ *
+ * Decoding each slice on its own instead is the wrong answer and was tried
+ * first: it puts a replacement character at each straddled boundary, 60 of them
+ * on Greek under cl100k, and the join no longer equals the text. That is what
+ * makes the streaming behaviour a decision rather than an accident, and it is
+ * written here because the previous version of this file depended on it
+ * without saying so.
+ */
+export function chunksOf(text, name, budget) {
+  const tk = CODECS[name]
+  const ids = tk.encode(text)
+  const decoder = new TextDecoder('utf-8')
+  const chunks = []
+  for (let i = 0; i < ids.length; i += budget) {
+    const bytes = []
+    for (const id of ids.slice(i, i + budget)) for (const byte of tk.tokenBytes(id)) bytes.push(byte)
+    chunks.push(decoder.decode(new Uint8Array(bytes), { stream: true }))
+  }
+  decoder.decode()
+  return { chunks, tokens: ids.length }
 }
 
 /** A boundary is clean when the chunk ends where a sentence ends. */
@@ -21,10 +76,7 @@ const ENDS_LETTER = /\p{L}$/u
 const STARTS_LETTER = /^\p{L}/u
 
 export function rateFor(text, name, budget) {
-  const tk = CODECS[name]
-  const ids = tk.encode(text)
-  const chunks = []
-  for (let i = 0; i < ids.length; i += budget) chunks.push(tk.decode(ids.slice(i, i + budget)))
+  const { chunks, tokens } = chunksOf(text, name, budget)
 
   const n = chunks.length - 1
   let clean = 0
@@ -36,8 +88,8 @@ export function rateFor(text, name, budget) {
 
   return {
     characters: text.length,
-    tokens: ids.length,
-    charsPerToken: +(text.length / ids.length).toFixed(2),
+    tokens,
+    charsPerToken: +(text.length / tokens).toFixed(2),
     boundaries: n,
     clean,
     midSentence: n - clean,

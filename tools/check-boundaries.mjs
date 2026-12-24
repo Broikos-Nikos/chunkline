@@ -29,17 +29,14 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { encode as encodeO200k, decode as decodeO200k } from 'gpt-tokenizer/encoding/o200k_base'
-import { encode as encodeCl100k, decode as decodeCl100k } from 'gpt-tokenizer/encoding/cl100k_base'
 import { boundariesOf } from '../src/lib/boundaries.ts'
+/* One construction of an encoder in this repository, not three. Each copy had
+   to grow `tokenBytes` when boundariesOf stopped using the library's shared
+   decoder, and the copy nobody remembered is the one that breaks at runtime. */
+import { CODECS } from './rates.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const passage = JSON.parse(readFileSync(resolve(root, 'src/generated/passage.json'), 'utf8'))
-
-const CODECS = {
-  o200k: { encode: encodeO200k, decode: decodeO200k },
-  cl100k: { encode: encodeCl100k, decode: decodeCl100k },
-}
 
 let failed = 0
 const fail = (what, detail) => {

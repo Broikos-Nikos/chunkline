@@ -78,16 +78,6 @@ function rates(id: TokenizerId) {
 }
 
 /**
- * Where the cuts fall, in characters, for this text at this budget.
- *
- * Decoding the prefix rather than summing token lengths, because a token is a
- * sequence of bytes and not a sequence of characters: a Greek word is often
- * several tokens whose byte boundaries fall inside a character, and adding up
- * `decode(t).length` per token gives an offset that drifts. Decoding the whole
- * prefix asks the only question that has a single answer, which is how much text
- * is in the first N tokens.
- */
-/**
  * The corpus date in words, because a hyphenated date breaks across lines.
  *
  * Seen at 390 pixels on the first build of the footer: "fetched on 2026-09-" at

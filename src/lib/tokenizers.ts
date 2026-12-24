@@ -69,7 +69,33 @@ export const TOKENIZERS: TokenizerMeta[] = [
 export interface Encoder {
   encode(text: string): number[]
   decode(ids: number[]): string
+  /**
+   * The bytes of one token, which is what `boundariesOf` needs and what
+   * `decode` cannot safely give it.
+   *
+   * `gpt-tokenizer` 4.0.0 shares one `TextDecoder` across every call and feeds
+   * it `{ stream: true }` without ever flushing. A BPE token is a run of bytes,
+   * so a call can end mid character; those bytes stay in that decoder and
+   * arrive at the front of whatever anything else on the page decodes next.
+   * CBND-F1 was that bug through `decode` on growing prefixes. Decoding one
+   * token at a time made the result self consistent, which is why determinism
+   * passed, and left the shared decoder in the path: one partial `decode` from
+   * anywhere else still shifts every offset after it. The auditor measured 278
+   * of 292 cuts moved by a single partial call placed before this one.
+   *
+   * Bytes have no such state. Given bytes this file assembles UTF-8 with a
+   * decoder it owns and the class is gone, which is what
+   * `tokenlab/src/lib/tokenizers.ts` has done since 2026-09-25.
+   */
+  tokenBytes(id: number): Uint8Array
 }
+
+/** The one piece of gpt-tokenizer internals this project depends on. */
+interface ByteSource {
+  tryDecodeToken(id: number): string | Uint8Array | undefined
+}
+
+const utf8 = new TextEncoder()
 
 const LOADERS: Record<TokenizerId, () => Promise<typeof GPT>> = {
   o200k: () => import('gpt-tokenizer/encoding/o200k_base'),
@@ -83,7 +109,26 @@ export async function load(id: TokenizerId): Promise<Encoder> {
   const have = loaded.get(id)
   if (have) return have
   const mod = await LOADERS[id]()
-  const enc: Encoder = { encode: (t) => mod.encode(t), decode: (ids) => mod.decode(ids) }
+  const core = (mod as unknown as { default?: { bytePairEncodingCoreProcessor?: ByteSource } })
+    .default?.bytePairEncodingCoreProcessor
+  if (typeof core?.tryDecodeToken !== 'function') {
+    /* Pinned to gpt-tokenizer 4.0.0, and check:chunker round trips the whole of
+       every generated text through these bytes. If the shape ever changes, fail
+       here rather than drawing rules nobody's text has. */
+    throw new Error(
+      `gpt-tokenizer no longer exposes per token bytes for ${id}. ` +
+        'See the note on Encoder.tokenBytes: decode() cannot substitute for it.',
+    )
+  }
+  const enc: Encoder = {
+    encode: (t) => mod.encode(t),
+    decode: (ids) => mod.decode(ids),
+    tokenBytes: (tokenId) => {
+      const bytes = core.tryDecodeToken(tokenId)
+      if (bytes === undefined) return new Uint8Array()
+      return typeof bytes === 'string' ? utf8.encode(bytes) : bytes
+    },
+  }
   loaded.set(id, enc)
   return enc
 }
