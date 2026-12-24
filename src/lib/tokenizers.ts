@@ -125,7 +125,11 @@ export async function load(id: TokenizerId): Promise<Encoder> {
     decode: (ids) => mod.decode(ids),
     tokenBytes: (tokenId) => {
       const bytes = core.tryDecodeToken(tokenId)
-      if (bytes === undefined) return new Uint8Array()
+      /* An id this vocabulary cannot decode is not a token with no bytes. The
+         first version returned an empty array for it, which would have come out
+         as every offset after it sitting short, silently, which is the shape of
+         the bug this whole file exists to have removed. */
+      if (bytes === undefined) throw new Error(`${id} has no bytes for token ${tokenId}`)
       return typeof bytes === 'string' ? utf8.encode(bytes) : bytes
     },
   }

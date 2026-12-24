@@ -28,7 +28,9 @@ const bytesFrom = (mod) => (id) => {
     throw new Error('gpt-tokenizer no longer exposes per token bytes; decode() cannot substitute for it')
   }
   const raw = core.tryDecodeToken(id)
-  if (raw === undefined) return new Uint8Array()
+  /* Not an empty array: an id the vocabulary cannot decode would come out as
+     every offset after it sitting short, silently. */
+  if (raw === undefined) throw new Error(`no bytes for token ${id}`)
   return typeof raw === 'string' ? utf8.encode(raw) : raw
 }
 

@@ -10,14 +10,23 @@
  * because an example test asserts one point and this passage is one point.
  *
  * So this one states the rules the function obeys and lets a generator hunt
- * for the counterexample. Four properties, strongest first:
+ * for the counterexample. The properties it runs, strongest first, and the
+ * header is a list of what the code does rather than a list that was true once:
+ * it said "four properties" over five of them until 2026-12-24, when the
+ * auditor read it against the code.
  *
- *   determinism the same text and budget give the same answer every time
+ *   prefix      each offset is where the tokens before it end, asked over bytes
+ *   contaminate a partial decode anywhere else moves no offset
+ *   determinism the same text and budget give the same answer every time, and
+ *               the same answer after the encoder has been asked other text
  *   order       offsets stay inside the text and never go backwards, and at
  *               the page's own budgets they strictly increase from 1 up
  *   whole       no offset falls between the two halves of one character
  *   monotone    a bigger budget never cuts more often
  *   partition   the pieces between the offsets are the whole text, once
+ *   count       one cut per full budget of tokens, never one for the remainder
+ *   generator   the generated text carries no lone surrogate, because a failure
+ *               on text no tokenizer will be given is the generator's failure
  *
  * `determinism` is the one that earned its place. It failed on the first run of
  * this file, on 19 of the 292 rules the shipped page draws, all of them Greek
