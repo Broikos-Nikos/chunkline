@@ -19,6 +19,11 @@ argument in one gesture: Greek goes from 35 cuts to 83, English stays at 20.
 
 `npm run capture`, which makes the recording at the top of this file, needs one program npm does not install: **ffmpeg**. Install it (`winget install Gyan.FFmpeg`, `brew install ffmpeg`, `apt install ffmpeg`). Nothing else here needs it and the page does not.
 
+`npm run check:chunker` reads one of its own: **`CHUNKER_CASES`**, how many
+generated texts each vocabulary is put through. It defaults to 60, which is 120
+cases over the two, and the run that found `CBND-F1` used 800. The generator is
+seeded on the case number, so any failure replays exactly.
+
 `npm run capture` also reads one environment variable: **`FFMPEG`**, the path
 to the ffmpeg it should use. Without it the bare name is resolved through PATH,
 and either way the program is checked before the browser starts rather than
