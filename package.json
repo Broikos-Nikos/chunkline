@@ -26,7 +26,8 @@
     "capture": "node tools/capture.mjs",
     "check:capture": "node tools/check-capture.mjs",
     "check:licence": "node tools/check-licence.mjs",
-    "check:chunker": "node tools/check-chunker.mjs"
+    "check:chunker": "node tools/check-chunker.mjs",
+    "check:targets": "node tools/check-targets.mjs"
   },
   "dependencies": {
     "gpt-tokenizer": "4.0.0"
