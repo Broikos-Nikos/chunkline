@@ -5,7 +5,7 @@ Commit messages cite identifiers like `B6`. This is what they refer to.
 Two audit passes and the workspace sweeps. The passes were run by a separate
 agent against one assigned perspective, with no write access to the project.
 
-**40 findings, 27 closed, 13 open**, across the 2 perspectives that produced them.
+**43 findings, 30 closed, 13 open**, across the 2 perspectives that produced them.
 
 Held to the workspace queue this project is built from by
 `tools/check-audit-status.mjs`, which fails if a row here says anything the
@@ -49,7 +49,7 @@ Not a perspective and not an agent. Findings raised against this project while
 a class found somewhere else in the workspace was being swept across all eight,
 kept here because commit messages cite them like any other.
 
-23 findings, 13 closed.
+24 findings, 14 closed.
 
 | id | severity | status | finding |
 |---|---|---|---|
@@ -73,7 +73,8 @@ kept here because commit messages cite them like any other.
 | `CRATE-F1` | low | fixed, tick 185 | The claims gate carried the counting sentence over the loop that only compares to zero |
 | `CREC-F1` | low | fixed, tick 187 | The mid word test was applied to a chunker whose separator it had already consumed |
 | `CSAM-F1` | low | open | The headline states a measured ratio and the corpus it was measured on is in the next paragraph rather than in the sentence |
-| `CTAP-F1` | low | open | Controls shorter than 24 pixels at a phone width |
+| `CTAP-F1` | low | fixed, tick 256 | Controls shorter than 24 pixels at a phone width |
+| `CSRC-F1` | medium | open | The live page has no link to the repository it is about. Measured on the eleven live pages at tick 257: five have none, and four of those five carry no anchor at all. A visitor who arrives from a card or a search result cannot reach the code the page is an argument about. |
 | `CENC-F2` | low | fixed, tick 186 | check-encodings read its own comment as the claim it was asserting about |
 | `CFF-F1` | low | fixed, tick 226 | npm run capture resolves ffmpeg off PATH and asks for it only after the browser has launched |
 
@@ -124,3 +125,12 @@ because the fix made the function self consistent while leaving it dependent on
 state it does not own. A property that compares a function with itself cannot
 see a dependence on the world: it needs the world moved on purpose, which is
 what the contamination property now does.
+
+## Auditor round 2, 2026-12-25: the gate read the box, and one commit owned five rows
+
+2 findings, 2 closed.
+
+| id | severity | status | finding |
+|---|---|---|---|
+| `CPRESS-F1` | **medium** | fixed, tick 257 | The tap target gate read `getBoundingClientRect().height` and called that the target, which is the mistake this workspace spent 24 December on in `tokenlab`. The auditor proved it on builds from my own tree: `pointer-events: none` leaves the box at 24 and a press at 0, and something drawn over the control leaves the box at 24 and a press at about 20. Both passed. The gate presses now, binary searching `elementFromPoint` for the y where the answer stops being the control, and the box still has to be 24 because hit testing snaps to device pixels and a 24 pixel box measures 24.98 of press. |
+| `CLIST-F1` | **medium** | fixed, tick 257 | One commit across `README.md`, `docs`, `package.json`, `src` and `tools` gave five of the fourteen rows GitHub draws the same subject, 36 percent, past the third set at tick 214. New that night: the top subject owned three rows at `7f7b730`. `check-file-list` went from five reds to six, and I had read its output before committing, which is why I called it pre-existing. Three commits by path now: the fix, the gate, the record. Two of fourteen rows. |

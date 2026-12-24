@@ -102,6 +102,7 @@ npm run verify      # four browser gates against one shared server
 | `check:corpus` | a rate drifting from the text it was measured on, or that text being edited |
 | `check:source` | an invisible character in source, which once made a regex that could never match |
 | `check:ready` | a control that is usable before the vocabulary it drives has arrived |
+| `check:targets` | either control shrinking back under the 24 pixels a thumb needs |
 
 `check:boundaries` is the one this project exists to have. It computes the cuts
 itself, in node, and holds three things to that answer: the committed offsets,
