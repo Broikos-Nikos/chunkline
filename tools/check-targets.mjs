@@ -213,6 +213,52 @@ try {
         `  ok      ${viewport.width}x${viewport.height}  ${seen.length} control${seen.length === 1 ? '' : 's'}, the smallest ${smallest.what} at ${smallest.w} wide and ${smallest.span} of press`,
       )
     }
+
+    /*
+     * BH3-B1. Everything above hit tests: it asks the document what is at a
+     * point, which is what a press would reach. That is not the same as a
+     * press. `preventDefault` on `pointerdown` and `mousedown` leaves every
+     * hit test exactly as it was and stops the control moving, and the gate
+     * above passes it at 24.98 while a real press moves nothing.
+     *
+     * So the range inputs, which are the controls this page is about, get a
+     * real one: the value is set to its minimum, the mouse is clicked three
+     * quarters of the way along at half a pixel inside the top edge and again
+     * inside the bottom edge, and the value has to move both times. The two
+     * edges rather than every row, because this is a real click and the rows
+     * are already covered by the span above.
+     *
+     * Links do not get one. A real press on a link navigates, and a gate that
+     * leaves the page cannot go on measuring it; their target is the hit test
+     * and the size of the box, which is what WCAG 2.5.8 is about.
+     */
+    const ranges = page.locator("input[type='range']")
+    const rangeCount = await ranges.count()
+    for (let i = 0; i < rangeCount; i++) {
+      const el = ranges.nth(i)
+      await el.scrollIntoViewIfNeeded()
+      const box = await el.boundingBox()
+      const name = await el.evaluate((n) => n.id || n.getAttributeNames().find((a) => a.startsWith('data-')) || 'the range input')
+      const moves = async (dy) => {
+        await el.evaluate((n) => {
+          n.value = n.min || '0'
+          n.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        const before = await el.inputValue()
+        await page.mouse.click(box.x + box.width * 0.75, box.y + dy)
+        return (await el.inputValue()) !== before
+      }
+      const top = await moves(0.5)
+      const bottom = await moves(box.height - 0.5)
+      if (!top || !bottom) {
+        fail(
+          `at ${viewport.width}x${viewport.height}, a real press on ${name} does nothing at the ${top ? 'bottom' : 'top'} edge`,
+          'The hit test says the control is there and the press says it is not, which is what preventDefault on pointerdown looks like.',
+        )
+      } else {
+        console.log(`  ok      ${viewport.width}x${viewport.height}  a real press on ${name} moves it at both edges of the box`)
+      }
+    }
     await page.close()
   }
 } finally {
