@@ -5,7 +5,7 @@ Commit messages cite identifiers like `B6`. This is what they refer to.
 Two audit passes and the workspace sweeps. The passes were run by a separate
 agent against one assigned perspective, with no write access to the project.
 
-**44 findings, 31 closed, 13 open**, across the 2 perspectives that produced them.
+**51 findings, 38 closed, 13 open**, across the 2 perspectives that produced them.
 
 Held to the workspace queue this project is built from by
 `tools/check-audit-status.mjs`, which fails if a row here says anything the
@@ -49,7 +49,7 @@ Not a perspective and not an agent. Findings raised against this project while
 a class found somewhere else in the workspace was being swept across all eight,
 kept here because commit messages cite them like any other.
 
-24 findings, 14 closed.
+24 findings, 15 closed.
 
 | id | severity | status | finding |
 |---|---|---|---|
@@ -135,3 +135,11 @@ what the contamination property now does.
 | `CPRESS-F1` | **medium** | fixed, tick 257 | The tap target gate read `getBoundingClientRect().height` and called that the target, which is the mistake this workspace spent 24 December on in `tokenlab`. The auditor proved it on builds from my own tree: `pointer-events: none` leaves the box at 24 and a press at 0, and something drawn over the control leaves the box at 24 and a press at about 20. Both passed. The gate presses now, binary searching `elementFromPoint` for the y where the answer stops being the control, and the box still has to be 24 because hit testing snaps to device pixels and a 24 pixel box measures 24.98 of press. |
 | `CLIST-F1` | **medium** | fixed, tick 257 | One commit across `README.md`, `docs`, `package.json`, `src` and `tools` gave five of the fourteen rows GitHub draws the same subject, 36 percent, past the third set at tick 214. New that night: the top subject owned three rows at `7f7b730`. `check-file-list` went from five reds to six, and I had read its output before committing, which is why I called it pre-existing. Three commits by path now: the fix, the gate, the record. Two of fourteen rows. |
 | `CPRESS-F2` | low | fixed, tick 259 | The gate hit tested the control and called that a press. `elementFromPoint` answers with what a press would reach, which is not what a press does: with `preventDefault` on `pointerdown` and `mousedown` injected into the built page the hit test is unchanged at 24.98 and the control does not move, and the gate stayed green at all three widths. The range inputs now take a real click at each edge of the box and the value has to move both times; the same injection fails at all three widths. Links take no real press, because a press on a link navigates and a gate that leaves the page cannot go on measuring it. |
+
+## Auditor round 6, 2026-12-25: every count disagreed with its own rows
+
+1 finding, 1 closed.
+
+| id | severity | status | finding |
+|---|---|---|---|
+| `CNUM-F1` | low | fixed, tick 262 | The header said 44 findings, 31 closed, 13 open and the rows under it were 50, 37 closed and 13 open, and the section counts were out as well. Every count here was prose nobody read: `check-audit-status` matched each row to the queue and never looked at the sentence above them. Found by the auditor across six published lists at once, none of which agreed with itself. The gate computes every count from the rows it stands over now, and fails on a header off by one, a section count off by one, and a row moved between sections. Filed as `CNUM-F1` because `CCNT-F1` here is the same class one level out, the gate counts in the README written by hand, and still open. |
