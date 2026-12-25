@@ -82,6 +82,8 @@ kept here because commit messages cite them like any other.
 
 Every gate here checks the one committed passage. That is the right gate for what the page claims, and it is one point in an input domain, so nothing here could say anything about text the passage does not contain. Trail of Bits' `property-based-testing` skill was downloaded to a temporary folder, audited clean, read and applied without being installed; `npm run check:chunker` is what came out of it. It found a live bug on the first run.
 
+6 findings, 5 closed.
+
 | id | severity | status | what |
 |---|---|---|---|
 | `CBND-F1` | **high** | fixed, tick 246 | `boundariesOf` decoded a growing prefix of the token ids once per cut, and `gpt-tokenizer`'s `decode` keeps state between calls: a prefix that ends inside a two-byte letter leaves those bytes held back, and they arrive at the front of the next call. Every cut after the first split letter sat one character late. On the shipped passage with cl100k and Greek, 19 of the 292 rules the page can draw were not at any boundary of the text: 10 of 83 at budget 128, 6 of 41 at 256, 2 of 20 at 512, 1 of 10 at 1024. English never showed it and o200k never showed it, because both usually spend whole tokens on whole characters; cl100k spends about one token per Greek letter, which is the half of the page the argument rests on. Fixed by decoding one token at a time in a single pass, which is the stream the decoder is built for. `decode(256)` on that passage is 285 characters alone and 286 straight after `decode(128)`, so this was never a rounding question. |
@@ -107,6 +109,8 @@ The auditor read `3cb6367` against its own byte oracle, reproduced `CBND-F1`
 exactly, 19 of 292 at 10, 6, 2 and 1 across the four budgets, confirmed HEAD at
 0 of 292 and 0 of 42,155 generated cuts, and then found that the fix had kept
 the thing that caused it.
+
+5 findings, 5 closed.
 
 | id | severity | status | what |
 |---|---|---|---|
