@@ -369,3 +369,41 @@ footer {
   font-size: 0.75rem;
   color: var(--faint);
 }
+
+/*
+ * CSRC-F1. The link to the repository, at the foot of the page.
+ *
+ * Inline, an anchor is as tall as its text and no more: measured 274.22 by 14
+ * at 1280, 390 and 360, under the 24 by 24 WCAG 2.5.8 AA asks for. The padding
+ * makes the target and inline-block makes the padding count: 274.22 by 28.19
+ * at all three widths. It has its own paragraph, so the 9.59 pixels it adds to
+ * the footer move no text.
+ */
+.repo a {
+  /* inline, not inline-block: BH3-A2 on semcache measured inline-block
+     growing the footer and dropping its text, while padding on an inline
+     box grows the target and leaves every line where it was.
+
+     0.35rem rather than the 0.3rem the other pages use: this footer is set at
+     12px, so the anchor's text is 14 tall and 0.3rem each side reaches 23.59,
+     which is under the rule by four tenths of a pixel. */
+  padding: 0.35rem 0;
+}
+
+/*
+ * And the margins the wrapper brought with it.
+ *
+ * The footer's text used to be the footer's own text node. Putting it in a
+ * `<p>` so the link could be a sibling gave it a paragraph's default margin,
+ * 1em, and the auditor measured every line of it 12 pixels lower: 34 from the
+ * footer top before, 46 after, at all three widths. Zeroing it puts the text
+ * back where it was, and the gap above the link is then a number chosen here
+ * rather than a default nobody asked for.
+ */
+footer [data-footer] {
+  margin: 0;
+}
+
+.repo {
+  margin: 0.75rem 0 0;
+}

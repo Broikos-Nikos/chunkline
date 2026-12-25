@@ -168,7 +168,16 @@
       <p class="caption" data-caption></p>
     </main>
 
-    <footer data-footer></footer>
+    <footer>
+      <p data-footer></p>
+      <!--
+        CSRC-F1. The page carried no anchor at all, so a reader who arrived
+        from a card or a search result had no way to the code it argues about.
+        It is written here, not by the script, because the script sets the
+        footer's textContent and a reader without JavaScript needs it most.
+      -->
+      <p class="repo"><a href="https://github.com/Broikos-Nikos/chunkline">Source, measurement and gates on GitHub</a></p>
+    </footer>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
