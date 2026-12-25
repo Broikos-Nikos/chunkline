@@ -48,6 +48,22 @@
  * because a target shrinks with its container: the slider is 352 wide on a
  * laptop and 216 at 360. And both controls are among what it found, by name, so
  * a selector that matched nothing cannot pass this gate in silence.
+ *
+ * ## Breaking this gate on this page needs the source, not an injected script
+ *
+ * The house rule is that a gate is not written until it has been broken on
+ * purpose and the break has been seen to land. On the other pages a break goes
+ * in with `page.addScriptTag` or an inline `<script>` in the served HTML. Here
+ * neither runs: this page ships a Content Security Policy whose `script-src`
+ * is `'self'` alone, so the browser refuses an injected inline script and the
+ * break never happens, while the gate goes green and looks like it missed it.
+ * `style-src` does carry `'unsafe-inline'`, so a break made of CSS, which is
+ * what most tap target breaks are, still lands through `page.addStyleTag`.
+ *
+ * So a break meant for this page is written into `src/main.ts` and built, or it
+ * is not a break at all. `page.evaluate`, which the measuring above uses, is
+ * not affected: it runs through the debugging protocol rather than as page
+ * script, and the policy does not apply to it.
  */
 
 import { chromium } from 'playwright'
